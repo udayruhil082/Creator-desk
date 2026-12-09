@@ -3,6 +3,7 @@
 import { asUser } from "../_shared/db.ts";
 import { ApiError, numOrNull, str, uuid } from "../_shared/http.ts";
 import * as A from "../_shared/analysis.ts";
+import { reviewPost } from "../_shared/post_review.ts";
 import { type Ctx, requireCompany } from "./context.ts";
 import { fetchCreators, logUsage } from "./lookups.ts";
 
@@ -232,13 +233,14 @@ export const workActions = {
     if (!handle) throw new ApiError(400, "INVALID", "Add the creator's name or Instagram handle.");
     if (isIg && !HANDLE.test(handle)) throw new ApiError(400, "INVALID", "That is not an Instagram handle.");
     if (!isIg && numOrNull(p.views) == null) throw new ApiError(400, "INVALID", "For posts without an Instagram post link, type the views yourself.");
-    let found: any = null, status = "Entered manually", pv: any = null;
+    let found: any = null, found_bd: any = null, status = "Entered manually", pv: any = null;
     if (isIg) {
       const res = await fetchCreators(companyId, [handle], A.POSTS_TO_SEARCH);
       await logUsage(companyId, ctx.claims.sub, res);
       const r = res.get(handle)!;
       if (r.bd) {
         found = A.matchPost(r.bd.media?.data ?? [], code);
+        found_bd = r.bd;
         if (found) pv = A.postViews(found, r.bd);
         status = found
           ? (pv?.est ? "✓ Likes and comments from Instagram. Views estimated (Instagram doesn't share views for photo posts)." : "✓ Numbers fetched from Instagram")
@@ -257,13 +259,15 @@ export const workActions = {
       media_type: found ? (found.media_product_type || found.media_type || null) : null,
       posted_at: found?.timestamp ? new Date(found.timestamp) : null,
     };
+    const review = found ? reviewPost(found, found_bd) : null;
     const [saved] = await asUser(ctx.claims, (tx) => tx`
-      insert into public.campaign_posts ${tx(row as any)}
+      insert into public.campaign_posts ${tx({ ...row, analysis: review ? tx.json(review) : null } as any)}
       on conflict (company_id, owner_id, post_code) do update set
         handle = excluded.handle, platform = excluded.platform, status = excluded.status, link = excluded.link,
         fee = coalesce(excluded.fee, public.campaign_posts.fee), views = coalesce(excluded.views, public.campaign_posts.views),
         likes = coalesce(excluded.likes, public.campaign_posts.likes), comments = coalesce(excluded.comments, public.campaign_posts.comments),
-        media_type = coalesce(excluded.media_type, public.campaign_posts.media_type), posted_at = coalesce(excluded.posted_at, public.campaign_posts.posted_at)
+        media_type = coalesce(excluded.media_type, public.campaign_posts.media_type), posted_at = coalesce(excluded.posted_at, public.campaign_posts.posted_at),
+        analysis = coalesce(excluded.analysis, public.campaign_posts.analysis)
       returning *`);
     return { post: saved, status };
   },
@@ -306,7 +310,8 @@ export const workActions = {
         const pv = A.postViews(m, r.bd);
         const keepTyped = pv.est && p.views != null && !String(p.status ?? "").includes("estimated");
         const views = keepTyped ? p.views : nn(pv.views);
-        await tx`update public.campaign_posts set views = ${views}, likes = ${nn(m.like_count)}, comments = ${nn(m.comments_count)},
+        const review = reviewPost(m, r.bd);
+        await tx`update public.campaign_posts set views = ${views}, likes = ${nn(m.like_count)}, comments = ${nn(m.comments_count)}, analysis = ${tx.json(review as any)},
                  status = ${pv.est && !keepTyped ? "✓ Likes and comments from Instagram. Views estimated (Instagram doesn't share views for photo posts)." : "✓ Numbers fetched from Instagram"}
                  where id = ${p.id}`;
       }
