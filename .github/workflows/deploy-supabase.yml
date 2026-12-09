@@ -1,0 +1,30 @@
+name: Deploy backend (Supabase)
+# MANUAL for now. Before switching to automatic, run the one-time "migration repair" in docs/DEPLOY.md,
+# otherwise `db push` would try to re-apply migrations the live database already has.
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "What to deploy"
+        type: choice
+        options: [functions, database, both]
+        default: functions
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - run: supabase link --project-ref "$PROJECT_REF"
+      - name: Database migrations
+        if: inputs.what == 'database' || inputs.what == 'both'
+        run: supabase db push
+      - name: Edge Functions
+        if: inputs.what == 'functions' || inputs.what == 'both'
+        run: supabase functions deploy api razorpay-webhook --project-ref "$PROJECT_REF"

@@ -1,0 +1,10 @@
+{
+  "name": "creator-desk",
+  "private": true,
+  "version": "1.0.0",
+  "description": "My Creator Desk: influencer vetting SaaS",
+  "scripts": {
+    "dev": "npx --yes serve web -l 3000",
+    "check": "node scripts/check-web.mjs"
+  }
+}
