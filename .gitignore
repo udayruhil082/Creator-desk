@@ -1,0 +1,17 @@
+# secrets: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# tooling
+node_modules/
+.netlify/
+supabase/.temp/
+supabase/.branches/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db

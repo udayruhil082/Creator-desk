@@ -1,22 +1,10 @@
+# Netlify serves ONLY the web/ folder. Backend (supabase/), docs and legacy code are never published.
 [build]
-  publish = "."
+  publish = "web"
 
 # Some Indian ISPs block *.supabase.co. Send all backend calls through our own domain instead.
 [[redirects]]
   from = "/sb/*"
   to = "https://appdoslighvkqifmlyds.supabase.co/:splat"
   status = 200
-  force = true
-
-# Backend source lives in this repo but is never served by the website.
-[[redirects]]
-  from = "/supabase/*"
-  to = "/404"
-  status = 404
-  force = true
-
-[[redirects]]
-  from = "/apps-script/*"
-  to = "/404"
-  status = 404
   force = true

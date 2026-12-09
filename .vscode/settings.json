@@ -1,0 +1,8 @@
+{
+  "editor.formatOnSave": false,
+  "files.eol": "\n",
+  "files.trimTrailingWhitespace": true,
+  "deno.enable": false,
+  "deno.enablePaths": ["supabase/functions", "supabase/tests"],
+  "liveServer.settings.root": "/web"
+}

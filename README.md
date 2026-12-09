@@ -1,13 +1,21 @@
 # My Creator Desk
 
-Influencer marketing desk for the team: look up Instagram creators by handle, upload a creator sheet and fill the blanks from Instagram, spot competitor collabs, shortlist and share with a manager, and track campaign posts (CPV, CPE, ER, budget).
+Influencer vetting for brands and agencies: look up an Instagram creator by handle, check audience quality and
+engagement, and share a PDF report. Multi-company, with plans and Razorpay billing.
+Live: https://mycreatordesk.co.in
 
-- `index.html` is the whole website (static, hosted on Netlify).
-- Data and the Instagram token live in the team's Google Sheet and its Apps Script project (`apps-script/`). The token is never stored in this repo.
-- The website talks to the Apps Script web app at the `API_URL` set near the top of the page script.
+```
+web/        website (static, served by Netlify)
+supabase/   database migrations, Edge Functions, tests
+legacy/     old Apps Script backend (unused)
+docs/       architecture and deploy runbook
+scripts/    small dev helpers
+.github/    CI and deploy workflows
+```
 
-## New backend (Supabase + Razorpay)
-The multi-company backend (companies, admins and members, plans, Razorpay billing with manual approval, each company's own Instagram connections, usage per member) is in `supabase/`. See `supabase/README.md` for the security model, setup and API. The website still uses the Apps Script backend until the frontend is moved over.
-
-## Updating
-Push to `main`; Netlify redeploys automatically.
+## Run locally
+```
+npm run dev      # website on http://localhost:3000 (add ?preview for sample data)
+npm run check    # syntax-check the website scripts
+```
+Backend tests: see `supabase/README.md`. Workflow and deploys: `docs/DEPLOY.md`. Big picture: `docs/ARCHITECTURE.md`.
