@@ -15,3 +15,4 @@ supabase/.branches/
 # OS / editor
 .DS_Store
 Thumbs.db
+supabase/deno.lock

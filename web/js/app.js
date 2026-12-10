@@ -185,7 +185,7 @@ function signedOut(msg){
 }
 
 /* ================= routing ================= */
-var WORK_ROUTES = ['lookup', 'shortlist', 'campaign', 'report'];
+var WORK_ROUTES = ['lookup', 'shortlist', 'campaign', 'ideas', 'report'];
 var CO_ROUTES = ['team', 'usage', 'instagram', 'billing', 'company'];
 function parseHash(){ var h = (location.hash || '').replace(/^#\/?/, ''); var p = h.split('/'); return {name: p[0] || '', arg: p[1] || ''}; }
 function go(name, replace){
@@ -479,7 +479,7 @@ function statusLabel(c){ var s = coState(c); return {active: 'Active', unpaid: '
 function navLink(key, label, ic, extra){
   return '<a class="nl" href="#/' + key + '"' + (CURRENT === key ? ' aria-current="page"' : '') + '>' + icon(ic, 18) + '<span>' + label + '</span>' + (extra || '') + '</a>';
 }
-var PAGE_TITLES = {lookup: 'Creator lookup', shortlist: 'Shortlist', campaign: 'Campaign', report: 'Manager report', team: 'Team', usage: 'Usage', instagram: 'Instagram', billing: 'Billing', company: 'Company details', owner: 'Platform panel'};
+var PAGE_TITLES = {lookup: 'Creator lookup', shortlist: 'Shortlist', campaign: 'Campaign', ideas: 'Content ideas', report: 'Manager report', team: 'Team', usage: 'Usage', instagram: 'Instagram', billing: 'Billing', company: 'Company details', owner: 'Platform panel'};
 function renderShell(key, renderPage){
   CURRENT = key;
   document.title = (PAGE_TITLES[key] || 'Desk') + ' · My Creator Desk';
@@ -491,6 +491,7 @@ function renderShell(key, renderPage){
       navLink('lookup', 'Creator lookup', 'search') +
       navLink('shortlist', 'Shortlist', 'list', cnt(w ? w.creators.length : 0)) +
       navLink('campaign', 'Campaign', 'flag', cnt(w ? w.posts.length : 0)) +
+      navLink('ideas', 'Content ideas', 'spark') +
       navLink('report', 'Manager report', 'file');
     nav += '<div class="grp">' + esc(c.name) + '</div>' +
       navLink('team', 'Team', 'users') +
@@ -518,7 +519,7 @@ function renderShell(key, renderPage){
       '</div>' +
     '</aside><div class="scrim" id="scrim"></div>' +
     '<div class="main"><div class="topbar"><button class="btn sm menu" id="menu-btn" aria-label="Open menu">' + icon('menu', 18) + '</button><span class="brand" style="font-size:16px" id="top-title"></span></div>' +
-    '<main class="page" id="page">' + banner + '<div id="page-body"></div></main></div></div>';
+    '<main class="page" id="page">' + banner + '<div id="dl-slot"></div><div id="page-body"></div></main></div></div>';
   var t = $('top-title'); if (t && window.innerWidth <= 920) t.textContent = PAGE_TITLES[key] || '';
   var cs = $('co-switch'); if (cs && cs.tagName === 'BUTTON') cs.onclick = function(){ companyMenu(cs); };
   $('sign-out').onclick = signOut;

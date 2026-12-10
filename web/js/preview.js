@@ -302,10 +302,11 @@ var Preview = (function(){
       if (isIg) { var r = reserve(x.c.id, 1); if (!r.any) status = '✗ No Instagram account is connected yet. Ask your company admin to connect one in Settings.'; else if (!r.got) status = '✗ This hour\'s Instagram lookups are used up.';
         else { var g = rng(hashStr(code)); views = views || Math.round(20000 + g() * 160000); likes = Math.round(views * (0.03 + g() * 0.05)); comments = Math.round(likes * 0.05); status = '✓ Numbers fetched from Instagram [preview numbers]'; posted = daysAgo(Math.round(g() * 10)); mt = 'REELS';
           db.usage.push({company_id: x.c.id, user_id: me(), connection_id: r.conn, handle: handle, cached: false, ok: true, created_at: now()}); } }
+      var review = isIg && /^✓/.test(status) ? pvReview(rng(hashStr(code + 'r')), views, likes, comments, posted) : null;
       var pc = code || ('M' + uid().slice(0, 8).toUpperCase());
       var ex = db.posts.find(function(y){ return y.company_id === x.c.id && y.owner_id === me() && y.post_code === pc; });
       var row = ex || {id: uid(), company_id: x.c.id, owner_id: me(), post_code: pc, created_at: now()};
-      Object.assign(row, {handle: handle, platform: plat, status: status, link: code ? 'https://www.instagram.com/p/' + code + '/' : (p.link || null), fee: +p.fee > 0 ? +p.fee : (row.fee || null), views: views != null ? views : row.views, likes: likes != null ? likes : row.likes, comments: comments != null ? comments : row.comments, media_type: mt || row.media_type || null, posted_at: posted || row.posted_at || null, updated_at: now()});
+      Object.assign(row, {handle: handle, platform: plat, status: status, link: code ? 'https://www.instagram.com/p/' + code + '/' : (p.link || null), fee: +p.fee > 0 ? +p.fee : (row.fee || null), views: views != null ? views : row.views, likes: likes != null ? likes : row.likes, comments: comments != null ? comments : row.comments, media_type: mt || row.media_type || null, posted_at: posted || row.posted_at || null, analysis: review || row.analysis || null, updated_at: now()});
       if (!ex) db.posts.push(row); return {post: Object.assign({}, row), status: status}; },
     'posts.update': function(b){ var x = need(b); var p = db.posts.find(function(y){ return y.id === b.id && y.company_id === x.c.id && y.owner_id === me(); }); if (!p) fail('Post not found.', 'NOT_FOUND');
       var set = clean(b.fields, ['fee', 'views', 'likes', 'comments']); if (!Object.keys(set).length) fail('Nothing to save.', 'INVALID'); Object.assign(p, set, {updated_at: now()}); return {post: Object.assign({}, p)}; },
@@ -313,7 +314,7 @@ var Preview = (function(){
     'posts.refresh': function(b){ var x = need(b); var ig = db.posts.filter(function(p){ return p.company_id === x.c.id && p.owner_id === me() && /^Instagram/.test(p.platform) && p.platform !== 'Instagram Story' && shortcode(p.link); });
       var hs = []; ig.forEach(function(p){ if (hs.indexOf(p.handle) < 0) hs.push(p.handle); }); var r = reserve(x.c.id, hs.length);
       if (!r.any && ig.length) return {refreshed: 0, errors: ['No Instagram account is connected yet.']};
-      ig.forEach(function(p){ p.views = Math.round((p.views || 20000) * (1.01 + Math.random() * 0.06)); p.likes = Math.round((p.likes || 800) * (1 + Math.random() * 0.04)); p.status = '✓ Numbers fetched from Instagram [preview numbers]'; p.updated_at = now(); });
+      ig.forEach(function(p){ p.views = Math.round((p.views || 20000) * (1.01 + Math.random() * 0.06)); p.likes = Math.round((p.likes || 800) * (1 + Math.random() * 0.04)); p.status = '✓ Numbers fetched from Instagram [preview numbers]'; p.analysis = pvReview(rng(hashStr(p.post_code + 'r')), p.views, p.likes, p.comments, p.posted_at); p.updated_at = now(); });
       return {refreshed: ig.length, errors: []}; },
     'platform.companies': function(){ if (!isPlatform()) fail('platform owners only.', 'FORBIDDEN');
       return {companies: db.companies.map(function(c){ var pays = db.payments.filter(function(p){ return p.company_id === c.id; }).sort(function(a, b2){ return b2.created_at.localeCompare(a.created_at); });
@@ -369,3 +370,32 @@ var Preview = (function(){
     }
   };
 })();
+
+/* Preview only: a sample content review in the same shape the server makes (see supabase/functions/_shared/post_review.ts). */
+function pvReview(g, views, likes, comments, posted){
+  var usualV = Math.round(views / (0.6 + g() * 1.1)), usualE = Math.round((likes + comments) / (0.6 + g() * 1.0)), vX = views / usualV, eX = (likes + comments) / usualE;
+  var cta = g() > 0.45, hook = g() > 0.35, tag = g() > 0.25, disc = g() > 0.3, slot = ['Morning', 'Afternoon', 'Evening', 'Night'][Math.floor(g() * 4)];
+  var pctT = function(r){ var d = Math.round((r - 1) * 100); return (d >= 0 ? '+' : '') + d + '%'; }, sh = function(v){ return v >= 1e5 ? (v / 1e5).toFixed(1) + 'L' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(v); };
+  var checks = [
+    {k: 'views', label: "Views vs creator's usual", state: vX >= 1.2 ? 'good' : vX >= 0.8 ? 'ok' : 'bad', note: sh(views) + " views vs this creator's usual " + sh(usualV) + ' on Reels (' + pctT(vX) + ')'},
+    {k: 'engagement', label: "Engagement vs creator's usual", state: eX >= 1.2 ? 'good' : eX >= 0.8 ? 'ok' : 'bad', note: sh(likes + comments) + ' likes + comments vs usual ' + sh(usualE) + ' (' + pctT(eX) + ')'},
+    {k: 'hook', label: 'Caption hook', state: hook ? 'good' : 'ok', note: hook ? '“Freshers tomorrow and tan lines on your arms?”: short and creates curiosity.' : '“My new favourite body polish”: readable, but it doesn\'t ask a question or name a problem.'},
+    {k: 'cta', label: 'Call to action', state: cta ? 'good' : 'bad', note: cta ? 'Tells viewers what to do next.' : 'No call to action found.'},
+    {k: 'tag', label: 'Brand tagged', state: tag ? 'good' : 'bad', note: tag ? 'Mentions @yourbrand.' : 'No @brand mention in the caption.'},
+    {k: 'disclosure', label: 'Ad disclosure (ASCI)', state: disc ? 'good' : 'ok', note: disc ? 'Marked as an ad/collab in the caption.' : 'No #ad / #collab in the caption. Fine if Instagram\'s “Paid partnership” label was used.'},
+    {k: 'time', label: 'Posting time', state: slot === 'Evening' ? 'good' : 'ok', note: slot === 'Evening' ? "Posted in the evening (4–8 pm) IST, this creator's best slot." : 'Posted in the ' + slot.toLowerCase() + " IST; this creator's evening (4–8 pm) posts get +24% more engagement."}
+  ];
+  var worked = [], fix = [];
+  if (vX >= 1.2) worked.push("Reach beat the creator's normal: " + checks[0].note + '.'); else if (vX < 0.8) fix.push("Reach was below the creator's normal: " + checks[0].note + '. The first 3 seconds and the cover decide this.');
+  if (hook) worked.push('The caption opens with a short, curiosity-led hook.'); else fix.push('Make the first line a question or a pain point instead of a statement.');
+  if (!cta) fix.push('Add one clear call to action at the end: a discount code, “link in bio”, or “comment for the link”.');
+  if (!tag) fix.push('Tag the brand in the caption and invite it as a Collab post, so the post shows on both profiles.');
+  if (slot !== 'Evening') fix.push("Schedule this creator's next post in the evening (4–8 pm) IST: their posts there get +24% more engagement."); else worked.push("Posted in the creator's best time slot (evening (4–8 pm) IST).");
+  var perf = Math.min(1, Math.max(0.2, (vX * 0.6 + eX * 0.4) * 0.7));
+  var content = (hook ? 3 : 2) + (cta ? 2 : 0) + (tag ? 2 : 0) + 2;
+  var score = Math.round(perf * 55 + content / 9 * 25 + (slot === 'Evening' ? 10 : 6) + (disc ? 10 : 5));
+  var grade = score >= 80 ? 'Strong' : score >= 65 ? 'Good' : score >= 50 ? 'Average' : 'Weak';
+  return {v: 1, at: new Date().toISOString(), score: score, grade: grade, summary: grade + ' post (' + score + '/100). ' + pctT(vX) + " views vs the creator's usual; " + worked.length + ' things worked, ' + fix.length + ' to improve. [preview data]', early: false,
+    format: 'Reel', basis: 'Reels', compared: 38, followers: Math.round(usualV * 2), perf: {views: views, viewsUsual: usualV, viewsX: vX, eng: likes + comments, engUsual: usualE, engX: eX, er: (likes + comments) / (usualV * 2) * 100, erUsual: usualE / (usualV * 2) * 100},
+    posted: posted, slot: slot, hook: hook ? 'Freshers tomorrow and tan lines on your arms?' : 'My new favourite body polish', worked: worked, fix: fix, checks: checks};
+}

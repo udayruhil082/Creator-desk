@@ -263,11 +263,15 @@ T("hourly budget: never more than 150 per account; Instagram 'slow down' and exp
 T("campaign posts: Instagram link fetched, manual post needs views", async () => {
   const p = await must(member, "posts.add", { companyId: ca, post: { handle: "style.by.sam", link: "https://www.instagram.com/reel/CODE012/", fee: 20000 } });
   assertEquals([Number(p.post.views), Number(p.post.likes), p.post.status], [18000, 1500, "✓ Numbers fetched from Instagram"]);
+  assert(p.post.analysis && typeof p.post.analysis.score === "number" && p.post.analysis.checks.length > 3, "campaign post review saved");
   assertEquals((await api(member, "posts.add", { companyId: ca, post: { handle: "Kitchen Diaries", platform: "YouTube" } })).error.code, "INVALID");
   const m = await must(member, "posts.add", { companyId: ca, post: { handle: "Kitchen Diaries", platform: "YouTube", views: 50000, fee: 9000 } });
   assertEquals(m.post.status, "Entered manually");
   const ref = await must(member, "posts.refresh", { companyId: ca });
   assertEquals(ref.refreshed, 1);
+  const again = (await must(member, "work.state", { companyId: ca })).posts.find((x: any) => x.handle === "style.by.sam");
+  assert(again.analysis?.grade, "review kept after refresh");
+  assertEquals(m.post.analysis, null);
   assertEquals((await must(owner, "work.state", { companyId: ca })).posts.length, 0);        // owner's own view
   assertEquals((await must(owner, "work.state", { companyId: ca, scope: "team" })).posts.length, 2);
 });

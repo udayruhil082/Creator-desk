@@ -18,7 +18,7 @@ function normCreator(r){
 }
 function normPost(r){
   return {id: r.id, code: r.post_code, handle: r.handle, link: r.link || '', platform: r.platform || 'Instagram', fee: numz(r.fee), views: numz(r.views), likes: numz(r.likes), comments: numz(r.comments),
-    type: r.media_type || '', posted: r.posted_at || '', status: r.status || '', owner_id: r.owner_id, owner_email: r.owner_email || '', created: r.created_at};
+    type: r.media_type || '', posted: r.posted_at || '', status: r.status || '', owner_id: r.owner_id, owner_email: r.owner_email || '', created: r.created_at, review: r.analysis && typeof r.analysis === 'object' ? r.analysis : null};
 }
 function normSettings(s){ s = s || {}; var d = function(v){ return v ? String(v).slice(0, 10) : ''; };
   return {name: s.name || '', budget: numz(s.budget), start: d(s.start_date), end: d(s.end_date), competitors: s.competitors || ''}; }
@@ -144,9 +144,13 @@ function renderWork(view){
   renderWorkView(view);
 }
 function renderWorkView(v){
+  try { renderWorkPage(v); } finally { if (typeof deadlineUI === 'function') deadlineUI(); }
+}
+function renderWorkPage(v){
   if (v === 'lookup') return renderLookup();
   if (v === 'shortlist') return renderShortlist();
   if (v === 'campaign') return renderCampaign();
+  if (v === 'ideas') return renderIdeas();
   if (v === 'report') return renderReport();
 }
 function refreshView(){
@@ -155,6 +159,7 @@ function refreshView(){
   }
   var setCnt = function(k, n){ var a = document.querySelector('.side a.nl[href="#/' + k + '"]'); if (!a) return; var s = a.querySelector('.cnt'); if (!n) { if (s) s.remove(); return; } if (!s) { s = document.createElement('span'); s.className = 'cnt'; a.appendChild(s); } s.textContent = n; };
   if (W) { setCnt('shortlist', W.creators.length); setCnt('campaign', W.posts.length); }
+  if (typeof deadlineUI === 'function') deadlineUI();
   $('handles').innerHTML = (W ? W.creators : []).map(function(c){ return '<option value="' + esc(c.handle) + '">'; }).join('');
 }
 function scopeToggle(){
@@ -619,7 +624,7 @@ var settingsDirty = false;
 function renderCampaign(){
   settingsDirty = false;
   var s = W.settings || {}, dis = W.scope === 'mine' && canWork() ? '' : ' disabled';
-  body(pageHead('Campaign', 'Track every post you paid for. Instagram post links fetch views, likes and comments by themselves; for other platforms, type the numbers from the creator’s insights.', scopeToggle()) + teamNote() +
+  body(pageHead('Campaign', 'Track every post you paid for. Instagram post links fetch views, likes and comments by themselves; for other platforms, type the numbers from the creator’s insights.', notifyButton() + scopeToggle()) + teamNote() +
     '<div class="panel"><div class="spread"><h3>Campaign details</h3><button class="btn sm" id="save-settings"' + (canWork() ? '' : ' disabled') + '>Save details</button></div>' +
       '<div class="form cols-4"><label class="field">Campaign name<input id="cs-name" type="text" value="' + esc(s.name || '') + '" placeholder="Diwali launch"></label>' +
       '<label class="field">Total budget (₹)<input id="cs-budget" type="number" min="0" step="any" value="' + (s.budget || '') + '"></label>' +
@@ -642,14 +647,15 @@ function renderCampaign(){
     '<div class="sec-head"><div class="stack"><h2>Campaign posts</h2><p class="small muted">Change any number in the table and it saves by itself. Rebook, Watch and Review compare each post’s CPV and engagement with the campaign median.</p></div>' +
       '<div class="btns"><button class="btn sm" id="csv-posts">Copy as CSV</button>' + (W.scope === 'mine' && canWork() ? '<button class="btn sm" id="refresh-posts">' + icon('refresh', 16) + 'Refresh from Instagram</button>' : '') + '</div></div>' +
     '<div class="tbl"><table class="t-posts" id="post-table"></table></div>' +
+    '<div id="camp-review"></div>' +
     '<details class="panel"><summary style="cursor:pointer;font-family:var(--f-display);font-weight:600;font-size:17px">Paste campaign posts from Excel or Google Sheets</summary>' +
       '<p class="small muted">Copy cells in this order: Creator, Platform, Post link, Fee, Views, Likes, Comments. A header row is skipped. Instagram links are fetched one by one.</p>' +
       '<textarea class="paste" id="paste-posts"' + dis + ' placeholder="itss.vanshikaaa	Instagram	https://www.instagram.com/reel/ABC123/	15000	22000	1800	90"></textarea>' +
       '<div class="btns"><button class="btn primary" id="paste-posts-btn"' + dis + '>Add these posts</button><span class="small muted" id="paste-posts-msg" role="status"></span></div></details>');
-  bindScope();
+  bindScope(); bindNotifyButton();
   ['cs-name', 'cs-budget', 'cs-start', 'cs-end'].forEach(function(id){ $(id).addEventListener('input', function(){ settingsDirty = true; W.settings = Object.assign({}, W.settings, readSettings()); var P = postRows(); renderKPIs(P); renderBudget(P); }); });
   $('save-settings').onclick = function(){ var b = this; busy(b, true, 'Saving…');
-    saveSettings(Object.assign({}, W.settings, readSettings())).then(function(){ settingsDirty = false; toast('Campaign details saved'); }).catch(function(e){ toast(e.message, true); }).then(function(){ busy(b, false); }); };
+    saveSettings(Object.assign({}, W.settings, readSettings())).then(function(){ settingsDirty = false; toast('Campaign details saved'); deadlineUI(); }).catch(function(e){ toast(e.message, true); }).then(function(){ busy(b, false); }); };
   $('pf-handle').addEventListener('change', function(){ var h = cleanHandle(this.value); var c = W.creators.find(function(x){ return x.handle === h && mine(x); }); if (c && c.fee && !$('pf-fee').value) $('pf-fee').value = c.fee; });
   $('post-form').onsubmit = function(e){
     e.preventDefault(); var btn = $('pf-btn');
@@ -708,7 +714,7 @@ function renderBudget(P){
 var EDIT = ['fee', 'views', 'likes', 'comments'];
 function renderPosts(P){
   var team = W.scope === 'team';
-  var head = '<thead><tr><th>Creator and post</th>' + (team ? '<th>Added by</th>' : '') + '<th class="n">Fee</th><th class="n">Views</th><th class="n">Likes</th><th class="n">Comments</th><th class="n">ER (views)</th><th class="n">CPV</th><th class="n">CPE</th><th class="n">CPM</th><th>Verdict</th><th><span class="sr">Remove</span></th></tr></thead>';
+  var head = '<thead><tr><th>Creator and post</th>' + (team ? '<th>Added by</th>' : '') + '<th class="n">Fee</th><th class="n">Views</th><th class="n">Likes</th><th class="n">Comments</th><th class="n">ER (views)</th><th class="n">CPV</th><th class="n">CPE</th><th class="n">CPM</th><th>Verdict</th><th>Content review</th><th><span class="sr">Remove</span></th></tr></thead>';
   var list = P.list.slice().sort(function(a, b){ return String(a.p.posted || a.p.created || '').localeCompare(String(b.p.posted || b.p.created || '')); });
   var bd = list.length ? list.map(function(x){ var p = x.p, own = mine(p);
     var lk = /^https?:/.test(p.link || '') ? '<a class="lnk" href="' + esc(p.link) + '" target="_blank" rel="noopener">' + esc(/^M[0-9A-F]{8}$/.test(p.code) ? 'link' : p.code) + '</a>' : 'manual entry';
@@ -717,13 +723,88 @@ function renderPosts(P){
       EDIT.map(function(k){ return '<td class="n">' + (own ? '<input class="cell-in' + (k === 'fee' ? ' fee' : '') + '" type="number" min="0" step="any" data-post="' + esc(p.id) + '" data-k="' + k + '" value="' + (p[k] || '') + '" placeholder="—" aria-label="' + k + ' for ' + esc(p.handle) + '">' : (k === 'fee' ? rs(p[k]) : n0(p[k]))) + '</td>'; }).join('') +
       '<td class="n">' + pct(x.erV, 2) + '</td><td class="n"><strong>' + rs(x.cpv, 2) + '</strong></td><td class="n">' + rs(x.cpe, 2) + '</td><td class="n">' + rs(x.cpm, 0) + '</td>' +
       '<td><span class="chip ' + x.v.cls + '">' + esc(x.v.label) + '</span><div class="why">' + esc(x.v.why) + '</div></td>' +
+      '<td>' + reviewCell(p) + '</td>' +
       '<td>' + (own ? '<button class="x" data-rmp="' + esc(p.id) + '" aria-label="Remove post">×</button>' : '') + '</td></tr>';
-  }).join('') : '<tr><td colspan="' + (team ? 12 : 11) + '" class="muted" style="white-space:normal;padding:22px">No campaign posts yet. Add the first one with the form above.</td></tr>';
+  }).join('') : '<tr><td colspan="' + (team ? 13 : 12) + '" class="muted" style="white-space:normal;padding:22px">No campaign posts yet. Add the first one with the form above.</td></tr>';
   var t = $('post-table'); t.innerHTML = head + '<tbody>' + bd + '</tbody>';
   qsa('input[data-post]', t).forEach(function(i){ i.onchange = function(){ var f = {}; f[i.dataset.k] = i.value;
     api('posts.update', {companyId: ST.coId, id: i.dataset.post, fields: f}).then(function(r){ upsertPost(r.post); var y = window.scrollY; var P2 = postRows(); renderKPIs(P2); renderBudget(P2); renderPosts(P2); window.scrollTo(0, y); toast('Saved'); }).catch(function(e){ toast(e.message, true); }); }; });
+  qsa('[data-review]', t).forEach(function(b){ b.onclick = function(){ var p = W.posts.find(function(x){ return x.id === b.dataset.review; }); if (p) showReview(p); }; });
+  renderCampaignReview();
   qsa('[data-rmp]', t).forEach(function(b){ b.onclick = function(){ armOnce(b, 'Remove?', function(){ var id = b.dataset.rmp;
     api('posts.remove', {companyId: ST.coId, id: id}).then(function(){ W.posts = W.posts.filter(function(x){ return x.id !== id; }); refreshView(); toast('Post removed'); }).catch(function(e){ toast(e.message, true); }); }); }; });
+}
+
+/* ================= campaign analysis ================= */
+var GRADE_CLS = {Strong: 'good', Good: 'teal', Average: 'warn', Weak: 'bad'};
+var STATE_ICON = {good: '✓', ok: '•', bad: '!', na: '–'};
+function reviewCell(p){
+  var r = p.review;
+  if (!r) return '<span class="tiny muted">' + (shortcode(p.link) ? 'Refresh to analyse' : 'Needs an Instagram link') + '</span>';
+  return '<button class="link small" data-review="' + esc(p.id) + '" style="display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left">' +
+    '<span class="chip ' + (GRADE_CLS[r.grade] || 'neutral') + '">' + esc(r.grade) + ' · ' + r.score + '/100</span><span class="tiny">See analysis →</span></button>';
+}
+function showReview(p){
+  var r = p.review, pf = r.perf || {};
+  var row = function(c){ return '<li class="rv-' + c.state + '"><span class="rv-ic" aria-hidden="true">' + (STATE_ICON[c.state] || '•') + '</span><div><b>' + esc(c.label) + '</b><span>' + esc(c.note) + '</span></div></li>'; };
+  var list = function(t, a, cls){ return a && a.length ? '<div class="stack"><h4 class="rv-h ' + cls + '">' + t + '</h4><ul class="rv-list">' + a.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : ''; };
+  openDialog('<div class="spread"><div class="stack"><h3>' + esc(pdn(p)) + ': content review</h3><span class="small muted">' + esc(r.format || '') + (p.posted ? ', posted ' + esc(new Date(p.posted).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'})) : '') +
+      ' · compared with this creator’s last ' + plural(r.compared || 0, esc(r.basis || 'post').replace(/s$/, '')) + '</span></div><button class="x" data-close aria-label="Close">×</button></div>' +
+    '<div class="rv-score"><span class="chip ' + (GRADE_CLS[r.grade] || 'neutral') + '" style="font-size:15px;padding:4px 12px">' + esc(r.grade) + ' · ' + r.score + '/100</span><span class="small">' + esc(r.summary) + '</span></div>' +
+    '<div class="ledger">' + stat('Views', short(pf.views), pf.viewsUsual ? 'usual ' + short(pf.viewsUsual) + (pf.viewsX ? ' (' + (pf.viewsX >= 1 ? '+' : '') + Math.round((pf.viewsX - 1) * 100) + '%)' : '') : 'no views data') +
+      stat('Likes + comments', short(pf.eng), pf.engUsual ? 'usual ' + short(pf.engUsual) + (pf.engX ? ' (' + (pf.engX >= 1 ? '+' : '') + Math.round((pf.engX - 1) * 100) + '%)' : '') : '') +
+      stat('ER (followers)', pf.er != null ? pct(pf.er, 2) : '—', pf.erUsual != null ? 'usual ' + pct(pf.erUsual, 2) : '') + '</div>' +
+    (r.hook ? '<div class="small"><span class="muted">Caption opens with:</span> “' + esc(r.hook) + '”</div>' : '') +
+    list('What worked', r.worked, 'good') + list('What to change next time', r.fix, 'bad') +
+    '<div class="stack"><h4 class="rv-h">All checks</h4><ul class="rv-checks">' + (r.checks || []).map(row).join('') + '</ul></div>' +
+    '<p class="tiny muted">Reviewed ' + esc(new Date(r.at).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'})) + ' from Instagram’s public data: numbers, caption, posting time and format. Instagram doesn’t give apps the video itself, so judge the visuals yourself. Click “Refresh from Instagram” to update.</p>',
+    '<button class="btn" id="rv-copy">Copy as text</button><button class="btn primary" data-close>Done</button>', {wide: true});
+  $('rv-copy').onclick = function(){ copyText(reviewText(p), this, 'Review'); };
+}
+function reviewText(p){
+  var r = p.review; var out = [pdn(p) + ' — ' + r.grade + ' (' + r.score + '/100)', r.summary, ''];
+  if (r.worked.length) out.push('What worked:', r.worked.map(function(x){ return '• ' + x; }).join('\n'), '');
+  if (r.fix.length) out.push('What to change next time:', r.fix.map(function(x){ return '• ' + x; }).join('\n'), '');
+  out.push(p.link || ''); return out.join('\n');
+}
+function renderCampaignReview(){
+  var el = $('camp-review'); if (!el) return;
+  var rs = W.posts.filter(function(p){ return p.review; });
+  if (!rs.length) { el.innerHTML = W.posts.length ? '<div class="note"><span><strong>Campaign analysis</strong> appears here once your Instagram posts are fetched. Click <em>Refresh from Instagram</em> to analyse posts added earlier.</span></div>' : ''; return; }
+  var avgS = Math.round(rs.reduce(function(a, p){ return a + p.review.score; }, 0) / rs.length);
+  var sorted = rs.slice().sort(function(a, b){ return b.review.score - a.review.score; }), top = sorted[0], low = sorted[sorted.length - 1];
+  var issues = {}, wins = {};
+  rs.forEach(function(p){ (p.review.checks || []).forEach(function(c){ if (c.state === 'bad') issues[c.label] = (issues[c.label] || 0) + 1; if (c.state === 'good') wins[c.label] = (wins[c.label] || 0) + 1; }); });
+  var top3 = function(o){ return Object.keys(o).sort(function(a, b){ return o[b] - o[a]; }).slice(0, 4); };
+  var xs = rs.map(function(p){ return p.review.perf && p.review.perf.viewsX; }).filter(ok);
+  var beat = xs.filter(function(v){ return v >= 1; }).length;
+  var early = rs.filter(function(p){ return p.review.early; }).length;
+  var grade = avgS >= 80 ? 'Strong' : avgS >= 65 ? 'Good' : avgS >= 50 ? 'Average' : 'Weak';
+  el.innerHTML = '<div class="panel"><div class="spread"><div class="stack"><h3>Campaign analysis</h3><span class="small muted">Each live post is compared with that creator’s own recent posts, so creators of different sizes are judged fairly.</span></div>' +
+      '<span class="chip ' + GRADE_CLS[grade] + '" style="font-size:15px;padding:4px 12px">' + grade + ' · ' + avgS + '/100 average</span></div>' +
+    '<div class="ledger">' + stat('Posts analysed', rs.length, early ? early + ' still early (under 2 days)' : 'all past the first 2 days') +
+      stat('Beat creator’s usual views', xs.length ? beat + ' of ' + xs.length : '—', xs.length ? 'median ' + (function(m){ return (m >= 1 ? '+' : '') + Math.round((m - 1) * 100) + '%'; })(median(xs)) + ' vs usual' : 'needs Reels with views') +
+      stat('Best post', esc(pdn(top)), top.review.grade + ' · ' + top.review.score + '/100') +
+      stat('Weakest post', esc(pdn(low)), low.review.grade + ' · ' + low.review.score + '/100') + '</div>' +
+    '<div class="cols-2-rv">' +
+      '<div class="stack"><h4 class="rv-h good">Worked across the campaign</h4><ul class="rv-list">' + (top3(wins).map(function(k){ return '<li>' + esc(k) + ': ' + wins[k] + ' of ' + rs.length + ' posts</li>'; }).join('') || '<li class="muted">Nothing stood out yet.</li>') + '</ul></div>' +
+      '<div class="stack"><h4 class="rv-h bad">Most common problems</h4><ul class="rv-list">' + (top3(issues).map(function(k){ return '<li>' + esc(k) + ': ' + issues[k] + ' of ' + rs.length + ' posts</li>'; }).join('') || '<li class="muted">No repeated problems.</li>') + '</ul></div></div>' +
+    '<div class="stack"><h4 class="rv-h">Brief for the next round</h4><ul class="rv-list">' + campaignBrief(rs).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
+    '<p class="tiny muted">Open any post’s <em>See analysis</em> for its full review.</p></div>';
+}
+function campaignBrief(rs){
+  var out = [], n = rs.length, has = function(k, st){ return rs.filter(function(p){ return (p.review.checks || []).some(function(c){ return c.k === k && c.state === st; }); }).length; };
+  if (has('cta', 'bad') >= Math.ceil(n / 3)) out.push('Give every creator one call to action to use (a code like GLOW10 or “comment for the link”). ' + has('cta', 'bad') + ' of ' + n + ' posts had none.');
+  if (has('hook', 'bad') + has('hook', 'ok') >= Math.ceil(n / 2)) out.push('Brief creators to open with the viewer’s problem in the first line and the first 3 seconds, not with the product name.');
+  if (has('tag', 'bad')) out.push('Ask creators to tag the brand and add it as a Collab post. ' + has('tag', 'bad') + ' post' + (has('tag', 'bad') > 1 ? 's' : '') + ' didn’t tag it.');
+  if (has('disclosure', 'ok')) out.push('Check the ' + has('disclosure', 'ok') + ' post' + (has('disclosure', 'ok') > 1 ? 's' : '') + ' without #ad / #collab in the caption used Instagram’s Paid partnership label (ASCI rule).');
+  if (has('format', 'bad')) out.push('For ' + has('format', 'bad') + ' creator' + (has('format', 'bad') > 1 ? 's' : '') + ', book their stronger format next time (see each post’s review).');
+  if (has('time', 'ok')) out.push('Schedule posts in each creator’s best time slot; the reviews show the slot per creator.');
+  if (has('conversation', 'bad')) out.push('Comments were low on ' + has('conversation', 'bad') + ' post' + (has('conversation', 'bad') > 1 ? 's' : '') + '. End captions with a question or a comment-to-get-link prompt.');
+  var good = rs.filter(function(p){ return p.review.score >= 80; }).map(function(p){ return pdn(p); });
+  if (good.length) out.push('Rebook first: ' + good.slice(0, 4).join(', ') + ' (strong reviews).');
+  if (!out.length) out.push('No repeated issues. Keep the same brief and rebook the top performers.');
+  return out;
 }
 
 /* ================= manager report ================= */
